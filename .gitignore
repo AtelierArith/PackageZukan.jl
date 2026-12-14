@@ -1,0 +1,5 @@
+data/packagezukan.sqlite
+data/packagezukan_index.jls
+data/julia_ecosystem.nq.gz
+data/julia_ecosystem.nq.gz.jls
+*.cov

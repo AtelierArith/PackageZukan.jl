@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PackageZukan.jl — Julia Package Search & Recommendation</title>
+  <style>
+    :root {
+      --bg: #0d1017;
+      --panel: #141824;
+      --card: #1a1f2e;
+      --card-hover: #202739;
+      --border: #283147;
+      --text: #e7ecf5;
+      --muted: #8d99ae;
+      --accent: #7aa2f7;
+      --accent-2: #73daca;
+      --purple: #bb9af7;
+      --amber: #e0af68;
+      --rose: #f7768e;
+      --green: #9ece6a;
+      --cyan: #7dcfff;
+      --shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100%; }
+    body {
+      background:
+        radial-gradient(1100px 500px at 15% -10%, rgba(122, 162, 247, 0.12), transparent 60%),
+        radial-gradient(900px 420px at 95% 0%, rgba(187, 154, 247, 0.10), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .hidden { display: none !important; }
+
+    header {
+      min-height: 60px;
+      padding: 10px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(20, 24, 36, 0.82);
+      backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand-dots { display: inline-flex; gap: 4px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    .dot.g { background: #389826; } .dot.r { background: #cb3c33; } .dot.p { background: #9558b2; }
+    .brand-name { font-weight: 800; font-size: 16px; letter-spacing: 0.2px; }
+    .stat-line { color: var(--muted); font-size: 12px; }
+    .tabs { display: flex; gap: 6px; }
+    .tab {
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      padding: 7px 12px; border-radius: 8px;
+    }
+    .tab.active { color: var(--text); border-color: var(--border); background: var(--card); }
+    .tab:hover { color: var(--text); }
+
+    .hero { max-width: 1180px; margin: 0 auto; padding: 38px 22px 18px; }
+    .hero h1 { font-size: clamp(24px, 3.4vw, 40px); letter-spacing: -0.7px; margin-bottom: 10px; }
+    .hero p { color: var(--muted); max-width: 760px; }
+    .search-row { display: flex; gap: 10px; margin-top: 22px; }
+    .search-box {
+      flex: 1; display: flex; align-items: center; gap: 10px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 4px 6px 4px 14px; box-shadow: var(--shadow);
+    }
+    .search-box:focus-within { border-color: rgba(122, 162, 247, 0.8); }
+    .search-box .search-icon { color: var(--muted); font-size: 16px; }
+    #query {
+      flex: 1; background: transparent; border: 0; outline: none; font-size: 16px;
+      padding: 10px 0; min-width: 0;
+    }
+    #query::placeholder { color: #66738b; }
+    .primary {
+      border: 0; border-radius: 10px; padding: 11px 20px; font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), #5d7ddb); color: #0b1020;
+    }
+    .primary:hover { filter: brightness(1.08); }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+    .chip {
+      background: rgba(122, 162, 247, 0.10); color: #c3d2f7; border: 1px solid rgba(122, 162, 247, 0.22);
+      padding: 5px 10px; border-radius: 999px; font-size: 12px;
+    }
+    .chip:hover { background: rgba(122, 162, 247, 0.20); }
+    .chip.pkg { background: rgba(115, 218, 202, 0.10); color: #b8f0e6; border-color: rgba(115, 218, 202, 0.25); }
+
+    .layout {
+      max-width: 1440px; margin: 0 auto; padding: 14px 22px 48px;
+      display: grid; grid-template-columns: 190px minmax(0, 1fr) 370px; gap: 18px;
+      align-items: start;
+    }
+    body[data-mode="stack"] .layout { grid-template-columns: minmax(0, 1fr) 370px; }
+    body[data-mode="stack"] .filters, body[data-mode="stack"] .hero { display: none; }
+
+    .filters {
+      position: sticky; top: 78px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .filter-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.9px; color: var(--muted); }
+    .filters select, .filters input[type="number"] {
+      width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 7px;
+      padding: 6px 8px; outline: none;
+    }
+    .filters select:focus { border-color: var(--accent); }
+    .toggle { display: flex; align-items: center; gap: 7px; color: #b7c2d6; font-size: 12px; }
+    .toggle input { accent-color: var(--accent); }
+    .filter-note { color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+    .content { min-width: 0; }
+    .meta-bar {
+      min-height: 32px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 10px;
+    }
+    .meta-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .mode-pill {
+      display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.5px;
+      text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+      background: rgba(122, 162, 247, 0.16); color: var(--accent);
+    }
+    .mode-pill.exact { background: rgba(115, 218, 202, 0.16); color: var(--accent-2); }
+    .mode-pill.browse { background: rgba(224, 175, 104, 0.15); color: var(--amber); }
+    .terms { color: #69758c; }
+
+    .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; display: flex; flex-direction: column; gap: 9px; cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s, background 0.15s; min-width: 0;
+    }
+    .card:hover { border-color: #3b4a6c; background: var(--card-hover); transform: translateY(-1px); }
+    .card.exact-card { border-color: rgba(115, 218, 202, 0.55); box-shadow: 0 0 0 1px rgba(115, 218, 202, 0.15) inset; }
+    .card-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .card-title { font-size: 16px; font-weight: 800; color: #fff; word-break: break-word; }
+    .card-owner { color: var(--muted); font-size: 11px; margin-top: 1px; }
+    .version-badge {
+      flex-shrink: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px;
+      color: #c0caf5; background: rgba(122, 162, 247, 0.12); border: 1px solid rgba(122, 162, 247, 0.2);
+      border-radius: 5px; padding: 2px 6px;
+    }
+    .desc { color: #b9c4d8; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
+    .topics { display: flex; flex-wrap: wrap; gap: 4px; }
+    .topic {
+      font-size: 10px; color: #a8b8d8; background: rgba(139, 149, 167, 0.12);
+      border: 1px solid rgba(139, 149, 167, 0.16); border-radius: 999px; padding: 1px 7px;
+    }
+    .topic.more { color: var(--muted); }
+    .metrics { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 11px; }
+    .metric strong { color: #dce6f7; font-weight: 700; }
+    .reasons { color: #7f8ca4; font-size: 11px; line-height: 1.4; }
+    .card-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 3px; }
+    .card-actions .left { display: flex; gap: 5px; }
+    .btn-small {
+      background: rgba(122, 162, 247, 0.10); border: 1px solid rgba(122, 162, 247, 0.18);
+      color: #c7d5f6; border-radius: 6px; padding: 4px 8px; font-size: 11px;
+    }
+    .btn-small:hover { background: rgba(122, 162, 247, 0.18); }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
+    .score-badge { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--cyan); }
+
+    .empty-state {
+      border: 1px dashed var(--border); border-radius: 12px; padding: 40px 20px;
+      text-align: center; color: var(--muted); background: rgba(20, 24, 36, 0.45);
+      grid-column: 1 / -1;
+    }
+    .empty-state h3 { color: var(--text); margin-bottom: 8px; font-size: 15px; }
+
+    .pagination { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 18px; }
+    .pagination button {
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+      padding: 4px 9px; color: var(--text); font-size: 12px;
+    }
+    .pagination button:disabled { opacity: 0.4; cursor: default; }
+    .pagination button[aria-current="page"] { border-color: var(--accent); color: var(--accent); }
+
+    .detail {
+      position: sticky; top: 78px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow); max-height: calc(100vh - 98px);
+      overflow: auto; min-width: 0;
+    }
+    .detail-head { display: flex; justify-content: space-between; gap: 10px; padding: 14px 14px 8px; align-items: flex-start; }
+    .detail-title { font-size: 19px; font-weight: 800; color: #fff; word-break: break-word; }
+    .detail-sub { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .icon-btn { background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 6px; padding: 3px 8px; }
+    .icon-btn:hover { color: var(--text); }
+    .detail-body { padding: 0 14px 16px; display: flex; flex-direction: column; gap: 11px; }
+    .detail-desc { color: #c1ccdf; font-size: 12px; line-height: 1.55; }
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat-cell { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; }
+    .stat-key { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .stat-val { color: #fff; font-weight: 700; font-size: 13px; }
+    .install-row { display: flex; gap: 6px; align-items: center; }
+    .install-code {
+      flex: 1; background: #0c1018; border: 1px solid var(--border); border-radius: 7px;
+      padding: 7px 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; color: #b8e6c7; overflow-x: auto; white-space: nowrap;
+    }
+    .detail-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 7px; flex-wrap: wrap; }
+    .detail-tab { background: transparent; border: 0; color: var(--muted); padding: 5px 8px; border-radius: 5px; font-size: 11px; }
+    .detail-tab.active { background: rgba(122, 162, 247, 0.14); color: var(--accent); }
+    .detail-list { display: flex; flex-direction: column; gap: 6px; }
+    .mini {
+      display: block; text-align: left; width: 100%; background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 9px; color: var(--text);
+    }
+    .mini:hover { border-color: #3b4a6c; background: var(--card-hover); }
+    .mini-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .mini-name { font-weight: 700; font-size: 12px; color: #fff; }
+    .mini-score { color: var(--cyan); font-family: ui-monospace, Menlo, monospace; font-size: 10px; }
+    .mini-desc { color: var(--muted); font-size: 10px; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mini-reasons { color: #7f8ca4; font-size: 10px; margin-top: 3px; }
+    .mini-empty { color: var(--muted); font-size: 11px; padding: 8px 0; }
+    .detail-link-row { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; }
+    .guide-list { display: flex; flex-direction: column; gap: 6px; }
+    .guide-kicker { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; }
+
+    .stack-panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px;
+    }
+    .stack-panel h2 { font-size: 20px; }
+    .stack-panel p { color: var(--muted); font-size: 12px; }
+    #stack-input {
+      width: 100%; min-height: 92px; resize: vertical; background: #0c1018;
+      border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; outline: none;
+    }
+    #stack-input:focus { border-color: var(--accent); }
+    .stack-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .stack-hint { color: var(--muted); font-size: 11px; }
+    .unknown-list { color: var(--amber); font-size: 11px; }
+
+    @media (max-width: 1180px) {
+      .layout { grid-template-columns: 170px minmax(0, 1fr); }
+      .detail { position: fixed; top: 68px; right: 14px; width: min(390px, calc(100vw - 28px)); z-index: 30; }
+      .detail.hidden, .detail.guide { display: none !important; }
+    }
+    @media (max-width: 760px) {
+      header { align-items: flex-start; flex-direction: column; }
+      .layout, body[data-mode="stack"] .layout { grid-template-columns: 1fr; padding: 10px 12px 40px; }
+      .filters { position: static; flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+      .filters > * { flex: 1 1 120px; }
+      .hero { padding: 26px 12px 12px; }
+      .search-row { flex-direction: column; }
+      .detail { top: 8px; right: 8px; max-height: calc(100vh - 16px); }
+    }
+  </style>
+</head>
+<body data-mode="search">
+  <header>
+    <div class="brand">
+      <span class="brand-dots"><span class="dot g"></span><span class="dot r"></span><span class="dot p"></span></span>
+      <span class="brand-name">PackageZukan.jl</span>
+      <span class="stat-line" id="stat-line">Julia General registry · loading…</span>
+    </div>
+    <nav class="tabs" aria-label="表示モード">
+      <button class="tab active" data-mode="search">パッケージ検索</button>
+      <button class="tab" data-mode="stack">スタック推薦</button>
+    </nav>
+  </header>
+
+  <section class="hero" id="hero">
+    <h1>Julia パッケージを、目的から探す。</h1>
+    <p>日本語のやりたいこと、英語のキーワード、パッケージ名から検索できます。パッケージ名を入れると、そのパッケージに似たもの・一緒に使われるものを推薦します。すべてローカル検索で、LLM は使いません。</p>
+    <div class="search-row">
+      <div class="search-box">
+        <span class="search-icon">⌕</span>
+        <input id="query" type="search" autocomplete="off" spellcheck="false"
+               placeholder="例: データフレーム / 可視化 / DataFrames / 微分方程式" />
+      </div>
+      <button class="primary" id="search-btn">検索</button>
+    </div>
+    <div class="chips" id="chips">
+      <button class="chip" data-query="データフレーム">データフレーム</button>
+      <button class="chip" data-query="可視化">可視化</button>
+      <button class="chip" data-query="機械学習">機械学習</button>
+      <button class="chip" data-query="微分方程式">微分方程式</button>
+      <button class="chip" data-query="最適化">最適化</button>
+      <button class="chip" data-query="時系列">時系列</button>
+      <button class="chip" data-query="自然言語処理">自然言語処理</button>
+      <button class="chip pkg" data-query="DataFrames">DataFrames</button>
+      <button class="chip pkg" data-query="Plots">Plots</button>
+    </div>
+  </section>
+
+  <main class="layout" id="layout">
+    <aside class="filters" id="filters">
+      <div>
+        <div class="filter-label">Topic</div>
+        <select id="filter-topic"><option value="all">すべて</option></select>
+      </div>
+      <div>
+        <div class="filter-label">License</div>
+        <select id="filter-license"><option value="all">すべて</option></select>
+      </div>
+      <div>
+        <div class="filter-label">並び順</div>
+        <select id="filter-sort">
+          <option value="relevance">関連度</option>
+          <option value="stars">GitHub stars</option>
+          <option value="downloads">月間ダウンロード</option>
+          <option value="dependents">依存元の数</option>
+          <option value="recent">最近のリリース</option>
+        </select>
+      </div>
+      <div>
+        <div class="filter-label">最低 stars</div>
+        <select id="filter-stars">
+          <option value="0">指定なし</option>
+          <option value="10">10 以上</option>
+          <option value="100">100 以上</option>
+          <option value="1000">1,000 以上</option>
+        </select>
+      </div>
+      <label class="toggle"><input type="checkbox" id="filter-jll" /> JLL も含める</label>
+      <label class="toggle"><input type="checkbox" id="filter-stdlib" checked /> stdlib も含める</label>
+      <div class="filter-note">パッケージ名を検索すると、右側に類似パッケージが表示されます。</div>
+    </aside>
+
+    <section class="content">
+      <div class="meta-bar" id="meta"></div>
+      <div class="results" id="results"></div>
+      <div class="pagination" id="pagination"></div>
+    </section>
+
+    <aside class="detail hidden" id="detail" aria-live="polite"></aside>
+  </main>
+
+  <script>
+    const state = {
+      mode: 'search',
+      query: '',
+      page: 1,
+      topic: 'all',
+      license: 'all',
+      sort: 'relevance',
+      minStars: 0,
+      includeJll: false,
+      includeStdlib: true,
+      detailData: null,
+      detailTab: 'similar',
+      lastSearch: null,
+    };
+
+    const el = {
+      body: document.body,
+      query: document.getElementById('query'),
+      searchBtn: document.getElementById('search-btn'),
+      chips: document.getElementById('chips'),
+      meta: document.getElementById('meta'),
+      results: document.getElementById('results'),
+      pagination: document.getElementById('pagination'),
+      detail: document.getElementById('detail'),
+      statLine: document.getElementById('stat-line'),
+      filterTopic: document.getElementById('filter-topic'),
+      filterLicense: document.getElementById('filter-license'),
+      filterSort: document.getElementById('filter-sort'),
+      filterStars: document.getElementById('filter-stars'),
+      filterJll: document.getElementById('filter-jll'),
+      filterStdlib: document.getElementById('filter-stdlib'),
+      stackPanel: null,
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+    function fmt(n) {
+      const value = Number(n);
+      if (!Number.isFinite(value)) return '—';
+      return value.toLocaleString('ja-JP');
+    }
+    function compact(n) {
+      const value = Number(n);
+      if (!Number.isFinite(value)) return '—';
+      if (value >= 1e9) return (value / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+      if (value >= 1e6) return (value / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (value >= 1e3) return (value / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+      return String(value);
+    }
+    function scoreText(value) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toFixed(2) : '—';
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        ...options,
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      });
+      let data = null;
+      try { data = await res.json(); } catch (_) { data = {}; }
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      return data;
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      el.body.dataset.mode = mode;
+      document.querySelectorAll('.tab').forEach((tab) => {
+        tab.classList.toggle('active', tab.dataset.mode === mode);
+      });
+      if (el.stackPanel) {
+        el.stackPanel.classList.toggle('hidden', mode !== 'stack');
+      }
+      if (mode === 'stack') {
+        ensureStackPanel();
+        el.meta.innerHTML = '';
+        el.results.innerHTML = '';
+        el.pagination.replaceChildren();
+        el.detail.classList.add('hidden');
+      } else {
+        el.query.value = state.query;
+        showGuide();
+        if (state.lastSearch) {
+          runSearch(state.lastSearch.page || 1);
+        } else {
+          loadFeatured();
+        }
+      }
+    }
+
+    function topicChips(topics, limit = 5) {
+      if (!topics || !topics.length) return '';
+      const shown = topics.slice(0, limit);
+      const rest = topics.length - shown.length;
+      return shown.map((t) => `<span class="topic">${escapeHtml(t)}</span>`).join('') +
+        (rest > 0 ? `<span class="topic more">+${rest}</span>` : '');
+    }
+
+    function cardHTML(p, options = {}) {
+      const exact = options.exact ? ' exact-card' : '';
+      const reasons = (p.reasons || []).filter(Boolean).slice(0, 2).join(' · ');
+      const score = options.showScore ? `<span class="score-badge">${scoreText(p.score)}</span>` : '';
+      return `
+        <article class="card${exact}" data-name="${escapeHtml(p.name)}" tabindex="0">
+          <div class="card-head">
+            <div>
+              <div class="card-title">${escapeHtml(p.name)}</div>
+              <div class="card-owner">${escapeHtml(p.owner || 'General registry')}</div>
+            </div>
+            <span class="version-badge">v${escapeHtml(p.latest_version || '—')}</span>
+          </div>
+          <div class="desc">${escapeHtml(p.description || '説明は登録されていません。')}</div>
+          <div class="topics">${topicChips(p.topics)}</div>
+          <div class="metrics">
+            <span class="metric">★ <strong>${compact(p.stars)}</strong></span>
+            <span class="metric">⬇ <strong>${compact(p.monthly_downloads)}</strong>/月</span>
+            <span class="metric">↳ <strong>${compact(p.direct_dependents)}</strong> 依存元</span>
+            ${p.license ? `<span class="metric">${escapeHtml(p.license)}</span>` : ''}
+          </div>
+          ${reasons ? `<div class="reasons">${escapeHtml(reasons)}</div>` : ''}
+          <div class="card-actions">
+            <div class="left">
+              <button class="btn-small btn-similar" data-name="${escapeHtml(p.name)}">類似を表示</button>
+              ${p.repo ? `<a class="btn-small btn-ghost" href="${escapeHtml(p.repo)}" target="_blank" rel="noopener">GitHub</a>` : ''}
+            </div>
+            ${score}
+          </div>
+        </article>`;
+    }
+
+    function renderCards(container, packages, options = {}) {
+      if (!packages || !packages.length) {
+        container.innerHTML = `<div class="empty-state"><h3>該当するパッケージがありません</h3><p>キーワードを変えるか、フィルタを緩めてください。</p></div>`;
+        return;
+      }
+      container.innerHTML = packages.map((p) => cardHTML(p, options)).join('');
+    }
+
+    function bindCardClicks(container) {
+      container.addEventListener('click', (event) => {
+        const button = event.target.closest('.btn-similar');
+        if (button) {
+          event.stopPropagation();
+          openDetail(button.dataset.name);
+          return;
+        }
+        if (event.target.closest('a')) return;
+        const card = event.target.closest('.card[data-name]');
+        if (card) openDetail(card.dataset.name);
+      });
+      container.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const card = event.target.closest('.card[data-name]');
+        if (!card) return;
+        event.preventDefault();
+        openDetail(card.dataset.name);
+      });
+    }
+
+    function renderPagination(data, goTo) {
+      el.pagination.replaceChildren();
+      const pages = Number(data.pages || 0);
+      const page = Number(data.page || 1);
+      if (pages <= 1) return;
+      function add(label, target) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.disabled = target < 1 || target > pages;
+        if (target === page) button.setAttribute('aria-current', 'page');
+        else button.addEventListener('click', () => goTo(target));
+        el.pagination.appendChild(button);
+      }
+      add('‹ 前へ', page - 1);
+      const start = Math.max(2, Math.min(page - 2, pages - 5));
+      const end = Math.min(pages - 1, start + 4);
+      add('1', 1);
+      if (start > 2) el.pagination.appendChild(document.createTextNode('…'));
+      for (let i = start; i <= end; i++) add(String(i), i);
+      if (end < pages - 1) el.pagination.appendChild(document.createTextNode('…'));
+      add(String(pages), pages);
+      add('次へ ›', page + 1);
+    }
+
+    function renderSearch(data) {
+      const results = data.results || [];
+      const pq = data.parsed_query || {};
+      const mode = pq.mode || 'search';
+      const offset = (Number(data.page || 1) - 1) * Number(data.page_size || 12);
+      const range = results.length ? `中 ${offset + 1}–${offset + results.length}件` : '';
+      const terms = (pq.expanded_terms || []).slice(0, 6);
+      el.meta.innerHTML = `
+        <div class="meta-left">
+          <span class="mode-pill ${escapeHtml(mode)}">${escapeHtml(mode)}</span>
+          <span><strong>${fmt(data.total)} 件</strong>${range ? ' ' + range : ''}</span>
+          ${terms.length ? `<span class="terms">terms: ${escapeHtml(terms.join(', '))}</span>` : ''}
+        </div>
+        <span>${Number(data.elapsed_ms ?? 0).toFixed(1)} ms</span>`;
+      renderCards(el.results, results, { showScore: mode !== 'browse' });
+      renderPagination(data, (page) => runSearch(page));
+      el.results.scrollTop = 0;
+    }
+
+    async function runSearch(page = 1) {
+      if (state.mode !== 'search') return;
+      state.query = el.query.value.trim();
+      state.page = page;
+      state.lastSearch = { page: state.query ? page : 1 };
+      const url = state.query ? `${window.location.pathname}?q=${encodeURIComponent(state.query)}` : window.location.pathname;
+      history.replaceState(null, '', url);
+      const body = {
+        query: state.query,
+        topk: 12,
+        page,
+        topic: el.filterTopic.value,
+        license: el.filterLicense.value,
+        sort: el.filterSort.value,
+        min_stars: Number(el.filterStars.value),
+        include_jll: el.filterJll.checked,
+        include_stdlib: el.filterStdlib.checked,
+      };
+      el.meta.innerHTML = '<span>検索中…</span>';
+      try {
+        const data = await api('/api/search', { method: 'POST', body: JSON.stringify(body) });
+        renderSearch(data);
+        if (data.parsed_query && data.parsed_query.mode === 'exact' && data.exact) {
+          openDetail(data.exact.name);
+        }
+      } catch (err) {
+        el.meta.innerHTML = `<span>検索エラー: ${escapeHtml(String(err.message || err))}</span>`;
+        el.results.innerHTML = '';
+        el.pagination.replaceChildren();
+      }
+    }
+
+    async function loadFeatured() {
+      el.meta.innerHTML = '<span>人気のパッケージを読み込み中…</span>';
+      try {
+        const data = await api('/api/featured?topk=12');
+        el.meta.innerHTML = `
+          <div class="meta-left"><span class="mode-pill browse">featured</span><span>人気のパッケージ</span></div>
+          <span>検索語を入れるか、右のカードから詳細へ</span>`;
+        renderCards(el.results, data.results || [], { showScore: false });
+        el.pagination.replaceChildren();
+      } catch (err) {
+        el.meta.innerHTML = `<span>読み込みエラー: ${escapeHtml(String(err.message || err))}</span>`;
+      }
+    }
+
+    function miniList(items, options = {}) {
+      if (!items || !items.length) return '<div class="mini-empty">該当するパッケージはありません。</div>';
+      return items.map((p) => `
+        <button class="mini" data-name="${escapeHtml(p.name)}">
+          <span class="mini-top">
+            <span class="mini-name">${escapeHtml(p.name)}</span>
+            ${options.showScore ? `<span class="mini-score">${scoreText(p.score)}</span>` : ''}
+          </span>
+          <span class="mini-desc">${escapeHtml(p.description || '説明なし')}</span>
+          ${(p.reasons && p.reasons.length) ? `<span class="mini-reasons">${escapeHtml(p.reasons.join(' · '))}</span>` : ''}
+        </button>`).join('');
+    }
+
+    function detailStats(p) {
+      return `
+        <div class="stat-grid">
+          <div class="stat-cell"><div class="stat-key">stars</div><div class="stat-val">${compact(p.stars)}</div></div>
+          <div class="stat-cell"><div class="stat-key">月間 DL</div><div class="stat-val">${compact(p.monthly_downloads)}</div></div>
+          <div class="stat-cell"><div class="stat-key">依存元</div><div class="stat-val">${compact(p.direct_dependents)}</div></div>
+          <div class="stat-cell"><div class="stat-key">間接依存</div><div class="stat-val">${compact(p.transitive_dependents)}</div></div>
+          <div class="stat-cell"><div class="stat-key">version</div><div class="stat-val">${escapeHtml(p.latest_version || '—')}</div></div>
+          <div class="stat-cell"><div class="stat-key">license</div><div class="stat-val">${escapeHtml(p.license || '—')}</div></div>
+        </div>`;
+    }
+
+    function showGuide() {
+      state.detailData = null;
+      state.detailTab = 'similar';
+      el.detail.classList.remove('hidden');
+      el.detail.classList.add('guide');
+      el.detail.innerHTML = `
+        <div class="detail-head">
+          <div>
+            <div class="detail-title">パッケージを選ぶ</div>
+            <div class="detail-sub">検索結果のカードをクリック</div>
+          </div>
+        </div>
+        <div class="detail-body">
+          <div class="detail-desc">パッケージ名を検索すると、そのパッケージの詳細が自動で開きます。ここに「類似」「一緒に使う」「依存」「使われている」が表示されます。</div>
+          <div class="guide-kicker">例</div>
+          <div class="guide-list">
+            <button class="mini" data-name="DataFrames">
+              <span class="mini-top"><span class="mini-name">DataFrames</span><span class="mini-score">表データ</span></span>
+              <span class="mini-desc">InMemoryDatasets / DataFramesMeta / TableOperations などが類似候補に。</span>
+            </button>
+            <button class="mini" data-name="Plots">
+              <span class="mini-top"><span class="mini-name">Plots</span><span class="mini-score">可視化</span></span>
+              <span class="mini-desc">Makie / Gadfly / PyPlot などが類似候補に。</span>
+            </button>
+            <button class="mini" data-name="Flux">
+              <span class="mini-top"><span class="mini-name">Flux</span><span class="mini-score">機械学習</span></span>
+              <span class="mini-desc">Lux / Knet / MLJ などが類似候補に。</span>
+            </button>
+            <button class="mini" data-name="DifferentialEquations">
+              <span class="mini-top"><span class="mini-name">DifferentialEquations</span><span class="mini-score">微分方程式</span></span>
+              <span class="mini-desc">OrdinaryDiffEq / ModelingToolkit / SciMLSensitivity などが類似候補に。</span>
+            </button>
+          </div>
+          <div class="guide-kicker">スタック推薦</div>
+          <div class="detail-desc">右上の「スタック推薦」で手持ちのパッケージを入力すると、次に使う候補を推薦します。</div>
+        </div>`;
+    }
+
+    function renderDetail(data) {
+      const p = data.package;
+      state.detailData = data;
+      if (!state.detailTab) state.detailTab = 'similar';
+      el.detail.innerHTML = `
+        <div class="detail-head">
+          <div>
+            <div class="detail-title">${escapeHtml(p.name)}</div>
+            <div class="detail-sub">${escapeHtml(p.owner || 'General registry')} · v${escapeHtml(p.latest_version || '—')}${p.is_jll ? ' · JLL' : ''}${p.is_stdlib ? ' · stdlib' : ''}${p.is_archived ? ' · archived' : ''}</div>
+          </div>
+          <button class="icon-btn" id="detail-close" title="閉じる">✕</button>
+        </div>
+        <div class="detail-body">
+          <div class="detail-desc">${escapeHtml(p.description || '説明は登録されていません。')}</div>
+          <div class="topics">${topicChips(p.topics, 8)}</div>
+          ${detailStats(p)}
+          <div class="install-row">
+            <code class="install-code">${escapeHtml(p.pkg_add)}</code>
+            <button class="btn-small" id="copy-install">Copy</button>
+          </div>
+          <div class="detail-link-row">
+            ${p.repo ? `<a href="${escapeHtml(p.repo)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}
+            <a href="${escapeHtml(p.juliahub_url)}" target="_blank" rel="noopener">JuliaHub ↗</a>
+          </div>
+          <div class="detail-tabs">
+            <button class="detail-tab ${state.detailTab === 'similar' ? 'active' : ''}" data-tab="similar">類似 (${(data.similar || []).length})</button>
+            <button class="detail-tab ${state.detailTab === 'together' ? 'active' : ''}" data-tab="together">一緒に使う (${(data.together || []).length})</button>
+            <button class="detail-tab ${state.detailTab === 'deps' ? 'active' : ''}" data-tab="deps">依存 (${(data.dependencies || []).length})</button>
+            <button class="detail-tab ${state.detailTab === 'dependents' ? 'active' : ''}" data-tab="dependents">使われている (${(data.dependents || []).length})</button>
+          </div>
+          <div class="detail-list" id="detail-list"></div>
+        </div>`;
+      renderDetailList();
+    }
+
+    function renderDetailList() {
+      const data = state.detailData;
+      if (!data) return;
+      const list = document.getElementById('detail-list');
+      if (!list) return;
+      const tab = state.detailTab;
+      let items = [];
+      let options = { showScore: tab === 'similar' || tab === 'together' };
+      let empty = '';
+      if (tab === 'similar') {
+        items = data.similar || [];
+        empty = '類似パッケージが見つかりませんでした。';
+      } else if (tab === 'together') {
+        items = data.together || [];
+        empty = '一緒に使われるパッケージが見つかりませんでした。';
+      } else if (tab === 'deps') {
+        items = data.dependencies || [];
+        options = { showScore: false };
+        empty = '依存パッケージはありません。';
+      } else {
+        items = data.dependents || [];
+        options = { showScore: false };
+        empty = 'このパッケージに依存するパッケージは見つかりませんでした。';
+      }
+      list.innerHTML = items.length ? miniList(items, options) : `<div class="mini-empty">${escapeHtml(empty)}</div>`;
+    }
+
+    async function openDetail(name) {
+      if (!name) return;
+      el.detail.classList.remove('hidden');
+      el.detail.classList.remove('guide');
+      el.detail.innerHTML = `<div class="detail-head"><div><div class="detail-title">${escapeHtml(name)}</div><div class="detail-sub">読み込み中…</div></div><button class="icon-btn" id="detail-close">✕</button></div>`;
+      try {
+        const data = await api('/api/package/' + encodeURIComponent(name));
+        state.detailTab = 'similar';
+        renderDetail(data);
+        if (window.innerWidth <= 1180) {
+          el.detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      } catch (err) {
+        el.detail.innerHTML = `<div class="detail-head"><div><div class="detail-title">${escapeHtml(name)}</div><div class="detail-sub">読み込みに失敗しました</div></div><button class="icon-btn" id="detail-close">✕</button></div><div class="detail-body"><div class="detail-desc">${escapeHtml(String(err.message || err))}</div></div>`;
+      }
+    }
+
+    function ensureStackPanel() {
+      if (el.stackPanel) {
+        el.stackPanel.classList.remove('hidden');
+        return;
+      }
+      const section = document.createElement('section');
+      section.className = 'stack-panel';
+      section.id = 'stack-panel';
+      section.innerHTML = `
+        <h2>手持ちのパッケージから、次に使うものを推薦</h2>
+        <p>パッケージ名をカンマ区切りで入力してください。<code>using DataFrames, Plots</code> のような貼り付けにも対応します。直接の依存パッケージは除外して推薦します。</p>
+        <textarea id="stack-input" placeholder="例: DataFrames, Plots, CSV&#10;または using DifferentialEquations, Plots"></textarea>
+        <div class="stack-actions">
+          <button class="primary" id="stack-btn">おすすめを見る</button>
+          <span class="stack-hint">例: DataFrames + Plots / Flux + MLJ / DifferentialEquations + SciMLSensitivity</span>
+        </div>
+        <div class="unknown-list" id="stack-unknown"></div>`;
+      el.results.parentElement.insertBefore(section, el.meta);
+      el.stackPanel = section;
+      section.querySelector('#stack-btn').addEventListener('click', runStackRecommend);
+      section.querySelector('#stack-input').addEventListener('keydown', (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') runStackRecommend();
+      });
+    }
+
+    async function runStackRecommend() {
+      const text = document.getElementById('stack-input').value.trim();
+      if (!text) return;
+      el.meta.innerHTML = '<span>推薦を計算中…</span>';
+      el.results.innerHTML = '';
+      el.pagination.replaceChildren();
+      const unknownEl = document.getElementById('stack-unknown');
+      unknownEl.textContent = '';
+      try {
+        const data = await api('/api/recommend', {
+          method: 'POST',
+          body: JSON.stringify({
+            text,
+            topk: 12,
+            include_jll: el.filterJll.checked,
+            exclude_deps: true,
+          }),
+        });
+        const resolved = data.resolved || [];
+        const unknown = data.unknown || [];
+        el.meta.innerHTML = `
+          <div class="meta-left">
+            <span class="mode-pill exact">stack</span>
+            <span><strong>${resolved.length} 件</strong>のスタックから推薦</span>
+            ${resolved.length ? `<span class="terms">${escapeHtml(resolved.join(', '))}</span>` : ''}
+          </div>
+          <span>${Number(data.elapsed_ms ?? 0).toFixed(1)} ms</span>`;
+        if (unknown.length) {
+          unknownEl.textContent = '見つからなかったパッケージ: ' + unknown.join(', ');
+        }
+        renderCards(el.results, data.results || [], { showScore: true });
+        el.pagination.replaceChildren();
+        el.detail.classList.add('hidden');
+      } catch (err) {
+        el.meta.innerHTML = `<span>推薦エラー: ${escapeHtml(String(err.message || err))}</span>`;
+        el.results.innerHTML = `<div class="empty-state"><h3>推薦できませんでした</h3><p>${escapeHtml(String(err.message || err))}</p></div>`;
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const data = await api('/api/stats');
+        const snapshot = data.metadata?.snapshot_date || '—';
+        el.statLine.textContent = `${fmt(data.total)} packages · ${fmt(data.with_description)} described · snapshot ${snapshot}`;
+        el.filterTopic.innerHTML = '<option value="all">すべて</option>' +
+          (data.top_topics || []).map((t) => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)} (${fmt(t.count)})</option>`).join('');
+        el.filterLicense.innerHTML = '<option value="all">すべて</option>' +
+          (data.licenses || []).map((l) => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)} (${fmt(l.count)})</option>`).join('');
+      } catch (err) {
+        el.statLine.textContent = '統計を読み込めませんでした';
+      }
+    }
+
+    function debounce(fn, wait) {
+      let timer = null;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), wait);
+      };
+    }
+
+    const debouncedSearch = debounce(() => runSearch(1), 320);
+
+    el.query.addEventListener('input', () => {
+      if (state.mode === 'search' && el.query.value.trim().length >= 2) debouncedSearch();
+    });
+    el.query.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); runSearch(1); }
+    });
+    el.searchBtn.addEventListener('click', () => runSearch(1));
+    el.chips.addEventListener('click', (event) => {
+      const chip = event.target.closest('.chip');
+      if (!chip) return;
+      el.query.value = chip.dataset.query;
+      runSearch(1);
+    });
+
+    [el.filterTopic, el.filterLicense, el.filterSort, el.filterStars, el.filterJll, el.filterStdlib].forEach((node) => {
+      node.addEventListener('change', () => {
+        state.topic = el.filterTopic.value;
+        state.license = el.filterLicense.value;
+        state.sort = el.filterSort.value;
+        state.minStars = Number(el.filterStars.value);
+        if (state.mode === 'search') runSearch(1);
+      });
+    });
+
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.addEventListener('click', () => setMode(tab.dataset.mode));
+    });
+
+    el.detail.addEventListener('click', async (event) => {
+      if (event.target.closest('#detail-close')) {
+        showGuide();
+        return;
+      }
+      const copy = event.target.closest('#copy-install');
+      if (copy) {
+        const code = el.detail.querySelector('.install-code')?.textContent || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          copy.textContent = 'Copied!';
+          setTimeout(() => { copy.textContent = 'Copy'; }, 1200);
+        } catch (_) {}
+        return;
+      }
+      const tab = event.target.closest('.detail-tab');
+      if (tab) {
+        state.detailTab = tab.dataset.tab;
+        el.detail.querySelectorAll('.detail-tab').forEach((b) => b.classList.toggle('active', b === tab));
+        renderDetailList();
+        return;
+      }
+      const mini = event.target.closest('.mini[data-name]');
+      if (mini) {
+        event.preventDefault();
+        openDetail(mini.dataset.name);
+      }
+    });
+
+    bindCardClicks(el.results);
+
+    (async function init() {
+      showGuide();
+      await loadStats();
+      const params = new URLSearchParams(window.location.search);
+      const initialQuery = params.get('q');
+      const initialMode = params.get('mode');
+      const initialStack = params.get('stack');
+      if (initialMode === 'stack') {
+        setMode('stack');
+        if (initialStack) {
+          document.getElementById('stack-input').value = initialStack;
+          await runStackRecommend();
+        }
+      } else if (initialQuery) {
+        el.query.value = initialQuery;
+        await runSearch(1);
+      } else {
+        await loadFeatured();
+      }
+    })();
+  </script>
+</body>
+</html>
