@@ -71,7 +71,12 @@ function collect_registry_packages(; registry_name::AbstractString = "General"):
 
     for (uuid, entry) in reg.pkgs
         info = try
-            Pkg.Registry.registry_info(reg, entry)
+            # Older Pkg versions store the registry on the entry itself.
+            if applicable(Pkg.Registry.registry_info, reg, entry)
+                Pkg.Registry.registry_info(reg, entry)
+            else
+                Pkg.Registry.registry_info(entry)
+            end
         catch
             continue
         end
@@ -91,7 +96,8 @@ function collect_registry_packages(; registry_name::AbstractString = "General"):
         dep_names = Set{String}()
         for (range, uuids) in info.deps
             latest in range || continue
-            for duuid in uuids
+            # Older registries map names to UUIDs instead of storing a set.
+            for duuid in (uuids isa AbstractDict ? values(uuids) : uuids)
                 duuid == JULIA_UUID && continue
                 other = get(reg.pkgs, duuid, nothing)
                 if !isnothing(other)
@@ -105,8 +111,9 @@ function collect_registry_packages(; registry_name::AbstractString = "General"):
         julia_compat = ""
         for (range, compat) in info.compat
             latest in range || continue
-            if haskey(compat, JULIA_UUID)
-                julia_compat = string(compat[JULIA_UUID])
+            key = keytype(compat) === String ? "julia" : JULIA_UUID
+            if haskey(compat, key)
+                julia_compat = string(compat[key])
                 break
             end
         end

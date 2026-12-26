@@ -282,6 +282,8 @@ end
     @testset "Registry access" begin
         packages = collect_registry_packages()
         @test length(packages) > 1000
-        @test any(p -> p.name == "DataFrames", packages)
+        dataframes = only(filter(p -> p.name == "DataFrames", packages))
+        @test "Tables" in dataframes.deps
+        @test !isempty(dataframes.julia_compat)
     end
 end
